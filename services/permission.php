@@ -87,8 +87,8 @@ class Permission extends Service
       else return false;
     }
 
-    // If logged user is super admin, validation succeeds:
-    if ($user->do_is_superadmin == 'Y') return true;
+    // If logged user is admin, validation succeeds:
+    if ($this->isUserAdmin($user)) return true;
 
     $prmTags = array_filter(is_string($prmTags) ? [$prmTags] : array_values($prmTags));
     if (empty($prmTags)) return true;
@@ -112,8 +112,8 @@ class Permission extends Service
       else return false;
     }
 
-    // If logged user is super admin, validation succeeds:
-    if ($user->do_is_superadmin == 'Y') return true;
+    // If logged user is admin, validation succeeds:
+    if ($this->isUserAdmin($user)) return true;
 
     $prmTags = array_filter(is_string($prmTags) ? [$prmTags] : array_values($prmTags));
     if (empty($prmTags)) return true;
@@ -183,5 +183,17 @@ class Permission extends Service
     $normalized = strtolower(trim($tag));
 
     return $normalized === '0' || !empty($normalized) ? $normalized : null;
+  }
+
+  private function isUserAdmin(object $user): bool
+  {
+    if ($user->do_is_superadmin == 'Y') return true;
+
+    $usrHasAdminProfiles = !empty(array_filter(
+      $this->getService('iam/user')->listProfiles(['id_iam_user' => $user->id_iam_user]),
+      fn($p) => $p->attached == 'Y' && $p->do_is_admin == 'Y'
+    ));
+
+    return $usrHasAdminProfiles;
   }
 }

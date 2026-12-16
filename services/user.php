@@ -267,7 +267,8 @@ class User extends Service
         FROM `$prfBridgeTbName` assoc
         RIGHT JOIN `$profileTbName` prf
         ON prf.id_iam_accessprofile = assoc.id_iam_accessprofile
-        AND assoc.id_iam_user = ?usrId?"
+        AND assoc.id_iam_user = ?usrId?
+        ORDER BY ds_title ASC"
       );
   }
 

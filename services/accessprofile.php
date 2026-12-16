@@ -47,6 +47,7 @@ class Accessprofile extends Service
           id_iam_accessprofile, 
           ds_title, 
           ds_tag, 
+          do_is_admin,
           dt_created, 
           ds_key 
         FROM `$prfTbName` "
@@ -152,7 +153,8 @@ class Accessprofile extends Service
         FROM `$prmBridgeTbName` assoc
         RIGHT JOIN `$permissionTbName` prm
         ON prm.id_iam_permission = assoc.id_iam_permission
-        AND assoc.id_iam_accessprofile = ?prfId?"
+        AND assoc.id_iam_accessprofile = ?prfId?
+        ORDER BY ds_title ASC"
       );
   }
 
