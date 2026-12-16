@@ -2,6 +2,7 @@
 
 namespace Iam\Services;
 
+use SplitPHP\Database\Sqlobj;
 use SplitPHP\Service;
 use SplitPHP\Utils;
 
@@ -9,21 +10,21 @@ class Device extends Service
 {
   const TABLE_DEVICE = "IAM_DEVICE";
 
-  public function list($params = [])
+  public function list(array $params = []): array|Sqlobj
   {
     return $this->getDao(self::TABLE_DEVICE)
       ->bindParams($params)
       ->find();
   }
 
-  public function get($filters)
+  public function get(array $filters): ?object
   {
     return $this->getDao(self::TABLE_DEVICE)
       ->bindParams($filters)
       ->first();
   }
 
-  public function create($key = null)
+  public function create(?string $key = null): object
   {
     // Set default values
     $data['ds_key'] = $key ?? 'dvc-' . uniqid();
@@ -31,14 +32,14 @@ class Device extends Service
     return $this->getDao(self::TABLE_DEVICE)->insert($data);
   }
 
-  public function remove($params)
+  public function remove(array $params): int|Sqlobj
   {
     return $this->getDao(self::TABLE_DEVICE)
       ->bindParams($params)
       ->delete();
   }
 
-  public function getDeviceKey()
+  public function getDeviceKey(): ?string
   {
     $key = null;
     if (!empty($_SERVER['HTTP_IAM_DEVICE_KEY'])) {
@@ -52,14 +53,14 @@ class Device extends Service
     return $key;
   }
 
-  public function getDeviceOfUser($filters)
+  public function getDeviceOfUser(array $filters): ?object
   {
     return $this->getDao(self::TABLE_DEVICE)
       ->bindParams($filters)
       ->first('iam/devices/ofusers');
   }
 
-  public function getDevicesOfUser($filters)
+  public function getDevicesOfUser(array $filters): array|Sqlobj
   {
     return $this->getDao(self::TABLE_DEVICE)
       ->bindParams($filters)

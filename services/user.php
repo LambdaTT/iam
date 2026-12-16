@@ -45,6 +45,7 @@ class User extends Service
   private const PRMBRIDGE_TABLE = 'IAM_ACCESSPROFILE_PERMISSION';
 
   private int $pswdLvl = 0; // Password level, default is 0 (no requirements)
+  private bool $isSuperAdmin = false;
 
   public function __construct()
   {
@@ -52,6 +53,7 @@ class User extends Service
       define('RESETPASS_URL', getenv('RESETPASS_URL'));
 
     $this->pswdLvl = getenv('IAM_PASSWORD_LVL') ?? 0;
+    $this->isSuperAdmin = $this->getService('iam/session')->getLoggedUser()?->do_is_superadmin === 'Y';
   }
 
   public function setPswdLvl(int $pswdLvl): void
@@ -62,9 +64,10 @@ class User extends Service
   }
 
   // Get a list of registered users, based on parameters.
-  public function list($params = [], $listAdmin = false, $listHidden = false): array
+  public function list(array $params = [], bool $listHidden = false): array
   {
-    if (!$listAdmin) $params['do_is_superadmin'] = 'N';
+    if (!$this->isSuperAdmin) $params['do_is_superadmin'] = 'N';
+    if (!$this->getService('iam/session')->isLoggedUserAdmin()) $params['isAdmin'] = 'N';
     if (!$listHidden) $params['do_hidden'] = 'N';
 
     return $this->getDao(self::USER_TABLE)
@@ -83,7 +86,16 @@ class User extends Service
           DATE_FORMAT(usr.dt_last_access, '%d/%m/%Y %T') as dtLastAccess,
           fle.ds_url as ds_avatar_img_url,
           usr.do_is_superadmin,
-          usr.do_hidden
+          usr.do_hidden,
+          (CASE 
+            WHEN EXISTS (
+                SELECT 1
+                FROM IAM_ACCESSPROFILE_USER apu
+                WHERE apu.id_iam_user = usr.id_iam_user
+                  AND apu.do_is_admin = 'Y'
+            ) THEN 'Y'
+            ELSE 'N'
+          END) AS isAdmin
         FROM `IAM_USER` usr
         LEFT JOIN `FMN_FILE` fle ON (fle.id_fmn_file = usr.id_fmn_file_avatar)
         "
@@ -91,8 +103,11 @@ class User extends Service
   }
 
   // Get a single user data, based on parameters. If no user is found, returns null.
-  public function get($params = []): ?object
+  public function get(array $params = []): ?object
   {
+    if (!$this->isSuperAdmin) $params['do_is_superadmin'] = 'N';
+    if (!$this->getService('iam/session')->isLoggedUserAdmin()) $params['isAdmin'] = 'N';
+
     return $this->getDao(self::USER_TABLE)
       ->bindParams($params)
       ->first(
@@ -103,7 +118,16 @@ class User extends Service
             CONCAT(usrc.ds_first_name, ' ', usrc.ds_last_name) as userCreated, 
             DATE_FORMAT(usr.dt_created, '%d/%m/%Y %T') as dtCreated,  
             CONCAT(usru.ds_first_name, ' ', usru.ds_last_name) as userUpdated, 
-            DATE_FORMAT(usr.dt_updated, '%d/%m/%Y %T') as dtUpdated 
+            DATE_FORMAT(usr.dt_updated, '%d/%m/%Y %T') as dtUpdated,
+            (CASE 
+              WHEN EXISTS (
+                  SELECT 1
+                  FROM IAM_ACCESSPROFILE_USER apu
+                  WHERE apu.id_iam_user = usr.id_iam_user
+                    AND apu.do_is_admin = 'Y'
+              ) THEN 'Y'
+              ELSE 'N'
+            END) AS isAdmin 
             FROM `IAM_USER` usr 
             LEFT JOIN `IAM_USER` usrc ON (usrc.id_iam_user = usr.id_iam_user_created) 
             LEFT JOIN `IAM_USER` usru ON (usru.id_iam_user = usr.id_iam_user_updated)
@@ -123,6 +147,8 @@ class User extends Service
   // Creates a new user register.
   public function create(array|object &$data): object
   {
+    if (!$this->isSuperAdmin) $data['do_is_superadmin'] = 'N';
+
     // Validates new user email and password:
     $this->validateEmail($data);
     $this->validatePassword($data['ds_password']);
@@ -181,6 +207,9 @@ class User extends Service
       'dt_updated'
     ]);
 
+    if (!$this->isSuperAdmin) $params['do_is_superadmin'] = 'N';
+    if (!$this->getService('iam/session')->isLoggedUserAdmin()) $params['isAdmin'] = 'N';
+
     // Retrieves user's data.
     $usr = $this->get($params);
 
@@ -234,6 +263,9 @@ class User extends Service
   // Removes an user, identified by parameters, from the database.
   public function remove(array $params): int
   {
+    if (!$this->isSuperAdmin) $params['do_is_superadmin'] = 'N';
+    if (!$this->getService('iam/session')->isLoggedUserAdmin()) $params['isAdmin'] = 'N';
+
     // Retrieves user's data.
     $usr = $this->get($params);
 
@@ -251,6 +283,9 @@ class User extends Service
 
   public function listProfiles(array $usrFilters = []): array
   {
+    if (!$this->getService('iam/session')->isLoggedUserAdmin()) {
+      $usrFilters['isAdmin'] = 'N';
+    }
     $usrId = $this->requireId($usrFilters);
 
     $prfBridgeTbName = self::PRFBRIDGE_TABLE;
@@ -272,8 +307,33 @@ class User extends Service
       );
   }
 
+  public function listAttachedProfiles(array $usrFilters = []): array
+  {
+    return array_filter(
+      $this->listProfiles($usrFilters),
+      fn($p) => $p->attached === 'Y'
+    );
+  }
+
+  public function isUserAdmin(?object $user = null): bool
+  {
+    if (!$user) return false;
+    if ($user->do_is_superadmin == 'Y') return true;
+
+    $usrHasAdminProfiles = !empty(array_filter(
+      $this->listAttachedProfiles(['id_iam_user' => $user->id_iam_user]),
+      fn($p) => $p->do_is_admin == 'Y'
+    ));
+
+    return $usrHasAdminProfiles;
+  }
+
   public function clearUserProfiles(array $usrFilters = []): bool
   {
+    if (!$this->getService('iam/session')->isLoggedUserAdmin()) {
+      $usrFilters['isAdmin'] = 'N';
+    }
+
     $usrId = $this->requireId($usrFilters);
 
     return $this->getDao(self::PRFBRIDGE_TABLE)
@@ -298,9 +358,11 @@ class User extends Service
     );
     if (empty($toAttach) || empty($usrIds)) return 0;
 
+    $prfFilters = ['ds_tag' => '$in|' . implode('|', $toAttach)];
+    if (!$this->getService('iam/session')->isLoggedUserAdmin()) $prfFilters['do_is_admin'] = 'N';
     $prfIds = array_map(
       fn($prf) => $prf->id_iam_accessprofile,
-      $this->getService('iam/accessprofile')->list(['ds_tag' => '$in|' . implode('|', $toAttach)])
+      $this->getService('iam/accessprofile')->list($prfFilters)
     );
     if (empty($prfIds)) throw new NotFound("Os perfis de acesso solicitados não puderam ser encontrados.");
 
@@ -318,6 +380,9 @@ class User extends Service
   public function detachProfiles(array $usrFilters = [], array|string $prfTags = []): int
   {
     $prfTags = $this->getService('iam/accessprofile')->normalizeTagList($prfTags);
+    if (!$this->getService('iam/session')->isLoggedUserAdmin()) {
+      $usrFilters['isAdmin'] = 'N';
+    }
     $usrIds = array_map(
       fn($usr) => $usr->id_iam_user,
       $this->list($usrFilters)
@@ -339,6 +404,9 @@ class User extends Service
 
   public function listPermissions(array $usrFilters = []): array
   {
+    if (!$this->getService('iam/session')->isLoggedUserAdmin()) {
+      $usrFilters['isAdmin'] = 'N';
+    }
     $usrId = $this->requireId($usrFilters);
 
     $prfBridgeTbName = self::PRFBRIDGE_TABLE;

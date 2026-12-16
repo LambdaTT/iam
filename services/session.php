@@ -41,7 +41,7 @@ class Session extends Service
     include_once ROOT_PATH . "/core/kernel/class.request.php";
   }
   // Performs the user authentication:
-  public function authenticate($update = true)
+  public function authenticate(bool $update = true): bool
   {
     // Retrieves session data. If no session is found, the authentication fails.
     $session = $this->get();
@@ -66,7 +66,7 @@ class Session extends Service
   }
 
   // Performs login for an user identified by credentials.
-  public function login($params)
+  public function login(array $params): object
   {
     // Checks credentials sent by the client.
     if (empty($params['ds_password']) || empty($params['username']))
@@ -96,7 +96,7 @@ class Session extends Service
   }
 
   // Performs login for an user identified by credentials sent by an SSO
-  public function loginSSO($credentials)
+  public function loginSSO(string $credentials): object
   {
     // Retrieves credentials from token sent by SSO
     $credentials = unserialize(Utils::dataDecrypt($credentials, APP_SECRET));
@@ -117,7 +117,7 @@ class Session extends Service
     return $session;
   }
 
-  public function loginByAuthToken($token)
+  public function loginByAuthToken(string $token): object
   {
     $user = $this->getService('iam/user')->get(['ds_key' => Utils::dataDecrypt($token, APP_SECRET)]);
     if (empty($user)) throw new FailedValidation("Não foi possível efetuar o login.");
@@ -132,7 +132,7 @@ class Session extends Service
   }
 
   // Shut down an user session
-  public function logout(?string $token = null)
+  public function logout(?string $token = null): bool
   {
     // Consumes autologin token:
     if (!empty($token)) $this->getService('iam/authtoken')->consume($token);
@@ -147,7 +147,7 @@ class Session extends Service
   }
 
   // Get data from the current logged user.
-  public function getLoggedUser()
+  public function getLoggedUser(): ?object
   {
     // Get data from the current session
     $session = $this->get();
@@ -169,8 +169,13 @@ class Session extends Service
     return $user;
   }
 
+  public function isLoggedUserAdmin(): bool
+  {
+    return $this->getService('iam/user')->isUserAdmin($this->getLoggedUser());
+  }
+
   // Get data from the current session. If no session were found, returns null.
-  public function get()
+  public function get(): ?object
   {
     // Identify session key sent by the client.
     $sessionKey = $this->getKey();
@@ -186,7 +191,7 @@ class Session extends Service
       ->first();
   }
 
-  private function create($user, $ssoSessionKey = null)
+  private function create(object $user, ?string $ssoSessionKey = null): object
   {
     // Remove all previous user sessions:
     if ($user->do_multi_session != 'Y') {
@@ -212,7 +217,7 @@ class Session extends Service
   }
 
   // Updates the current session.
-  private function updSession()
+  private function updSession(): bool
   {
     // Identify session key sent by the client.
     $sessionKey = $this->getKey();
@@ -223,13 +228,13 @@ class Session extends Service
       'dt_updated' => date('Y-m-d H:i:s')
     ];
 
-    $this->getDao('IAM_SESSION')
+    return !empty($this->getDao('IAM_SESSION')
       ->filter('ds_key')->equalsTo($sessionKey)
-      ->update($data);
+      ->update($data));
   }
 
   // Check if the session credentials are valid.
-  private function validateCredentials()
+  private function validateCredentials(): void
   {
     // Defines the rules for valid session's key and XSRF token.
     $validRules = [
@@ -251,7 +256,7 @@ class Session extends Service
   }
 
   // Deletes user sessions from the database, based on parameters.
-  private function remove($params)
+  private function remove(array $params): int
   {
     // If no parameter is passed, throws exception.
     if (empty($params)) throw new Exception("Removal params required.");
@@ -265,12 +270,12 @@ class Session extends Service
   // Request::$context is auto-populated from HTTP headers and cookies in
   // Request::__construct(). Endpoints that cannot set headers (e.g. SSE)
   // may call Request::setContext('iam_session_key', $value) before authenticate().
-  private function getKey()
+  private function getKey(): mixed
   {
     return Request::getContext('iam_session_key');
   }
 
-  private function isSessionExpired()
+  private function isSessionExpired(): bool
   {
     // Get Session Data:
     $session = $this->get();
@@ -285,7 +290,7 @@ class Session extends Service
     return (!empty($session->dt_updated) && (time() - strtotime($session->dt_updated) > $sessionTimeout)) || (empty($session->dt_updated) && (time() - strtotime($session->dt_created) > $sessionTimeout));
   }
 
-  private function createDeviceSession($session)
+  private function createDeviceSession(object $session): void
   {
     $deviceKey = $this->getService('iam/device')->getDeviceKey();
 

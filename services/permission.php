@@ -26,32 +26,65 @@
 
 namespace Iam\Services;
 
+use SplitPHP\Database\Sqlobj;
 use SplitPHP\Service;
 use SplitPHP\Exceptions\BadRequest;
-use SplitPHP\Exceptions\Conflict;
 use SplitPHP\Exceptions\Forbidden;
 
 class Permission extends Service
 {
   private const PERMISSION_TABLE = 'IAM_PERMISSION';
+  private const INTERDEPENDENCE_TABLE = 'IAM_PERMISSION_INTERDEPENDENCE';
   private const PRFBRIDGE_TABLE = 'IAM_ACCESSPROFILE_PERMISSION';
   private const USRBRIDGE_TABLE = 'IAM_ACCESSPROFILE_USER';
 
-  public function list(array $filters = []): array
+  public function list(array $filters = [], bool $debug = false): array|Sqlobj
   {
-    return $this->getDao(self::PERMISSION_TABLE)
+    $raw = $this->getDao(self::PERMISSION_TABLE)
       ->bindParams($filters)
-      ->find();
+      ->find(null, $debug);
+
+    if ($debug) return $raw;
+
+    $permissions = [];
+    foreach ($raw as $value) {
+      $tag = $value->ds_tag;
+      if (!array_key_exists($tag, $permissions)) {
+        $permissions[$tag] = $value;
+        unset($permissions[$tag]->ds_parent_tag);
+        $permissions[$tag]->parents = [];
+      }
+
+      $permissions[$tag]->parents[] = $value->ds_parent_tag;
+    }
+
+    return $permissions;
   }
-  public function get(array $filters = []): ?object
+
+  public function get(array $filters = [], bool $debug = false): ?object
   {
-    return $this->getDao(self::PERMISSION_TABLE)
+    $raw = $this->getDao(self::PERMISSION_TABLE)
       ->bindParams($filters)
-      ->first();
+      ->first(null, $debug);
+
+    if ($debug) return $raw;
+
+    $permission = null;
+    foreach ($raw as $value) {
+      if ($permission != null) {
+        $permission = $value;
+        unset($permission->ds_parent_tag);
+        $permission->parents = [];
+      }
+
+      $permission->parents[] = $value->ds_parent_tag;
+    }
+
+    return $permission;
   }
 
   // Create a new custom(execution) permission.
-  public function create(string $title, ?string $tag = null): object
+  public function upsert(string $title, ?string $tag = null, ?array $parents = null): object
   {
     $title = trim($title);
     if ($title == '') throw new BadRequest('Não é possível criar permissões sem título.');
@@ -60,14 +93,29 @@ class Permission extends Service
       str_replace(' ', '.', trim(strtolower($tag))) :
       $this->genTagFromTitle($title);
 
-    $this->checkForTagConflict($tag);
+    $permission = $this->get(['ds_tag' => $tag]);
 
-    return $this->getDao(self::PERMISSION_TABLE)
-      ->insert([
-        'id_iam_user_created' => $this->getService('iam/session')->getLoggedUser()?->id_iam_user,
-        'ds_title' => $title,
-        'ds_tag' => $tag,
-      ]);
+    if (!empty($permission)) {
+      $this->getDao(self::PERMISSION_TABLE)
+        ->filter('ds_tag')->equalsTo($tag)
+        ->update([
+          'ds_title' => $title
+        ]);
+    } else {
+      $permission = $this->getDao(self::PERMISSION_TABLE)
+        ->insert([
+          'id_iam_user_created' => $this->getService('iam/session')->getLoggedUser()?->id_iam_user,
+          'ds_title' => $title,
+          'ds_tag' => $tag,
+        ]);
+    }
+
+    if (!is_null($parents))
+      $parents = $this->handleParents($permission->id_iam_permission, $parents);
+
+
+    $permission->parents = $parents;
+    return $permission;
   }
 
   public function remove(array $filters): int
@@ -88,7 +136,7 @@ class Permission extends Service
     }
 
     // If logged user is admin, validation succeeds:
-    if ($this->isUserAdmin($user)) return true;
+    if ($this->getService('iam/user')->isUserAdmin($user)) return true;
 
     $prmTags = array_filter(is_string($prmTags) ? [$prmTags] : array_values($prmTags));
     if (empty($prmTags)) return true;
@@ -113,7 +161,7 @@ class Permission extends Service
     }
 
     // If logged user is admin, validation succeeds:
-    if ($this->isUserAdmin($user)) return true;
+    if ($this->getService('iam/user')->isUserAdmin($user)) return true;
 
     $prmTags = array_filter(is_string($prmTags) ? [$prmTags] : array_values($prmTags));
     if (empty($prmTags)) return true;
@@ -155,13 +203,16 @@ class Permission extends Service
     );
   }
 
-  private function checkForTagConflict(string $tag): void
+  private function handleParents(int $prmId, array $parents = []): array
   {
-    $conflicting = !empty($this->getDao(self::PERMISSION_TABLE)
-      ->filter('ds_tag')->equalsTo($tag)
-      ->first());
+    // 1. Clear all permission's parents:
+    $this->getDao(self::INTERDEPENDENCE_TABLE)
+      ->filter('id_iam_permission')->equalsTo($prmId)
+      ->delete();
 
-    if ($conflicting) throw new Conflict("Já existe outra permissão com esta mesma tag.");
+    // 2. Add new parents to the permission:
+    return $this->getDao(self::INTERDEPENDENCE_TABLE)
+      ->insert(array_map(fn($p) => ['id_iam_permission' => $prmId, 'ds_parent_tag' => $p], $parents));
   }
 
   private function genTagFromTitle(string $title): string
@@ -183,17 +234,5 @@ class Permission extends Service
     $normalized = strtolower(trim($tag));
 
     return $normalized === '0' || !empty($normalized) ? $normalized : null;
-  }
-
-  private function isUserAdmin(object $user): bool
-  {
-    if ($user->do_is_superadmin == 'Y') return true;
-
-    $usrHasAdminProfiles = !empty(array_filter(
-      $this->getService('iam/user')->listProfiles(['id_iam_user' => $user->id_iam_user]),
-      fn($p) => $p->attached == 'Y' && $p->do_is_admin == 'Y'
-    ));
-
-    return $usrHasAdminProfiles;
   }
 }

@@ -40,6 +40,10 @@ class Accessprofile extends Service
   {
     $prfTbName = self::PROFILE_TABLE;
 
+    if(!$this->getService('iam/session')->isLoggedUserAdmin()) {
+      $params['do_is_admin'] = 'N';
+    }
+
     return $this->getDao($prfTbName)
       ->bindParams($params)
       ->find(
@@ -58,6 +62,10 @@ class Accessprofile extends Service
   public function get(array $params = []): ?object
   {
     $prfTbName = self::PROFILE_TABLE;
+
+    if(!$this->getService('iam/session')->isLoggedUserAdmin()) {
+      $params['do_is_admin'] = 'N';
+    }
 
     return $this->getDao($prfTbName)
       ->bindParams($params)
@@ -85,6 +93,10 @@ class Accessprofile extends Service
   // Create a new access profile in the database, then returns its new register.
   public function create(array|object $data): object
   {
+    if(!$this->getService('iam/session')->isLoggedUserAdmin()) {
+      $data['do_is_admin'] = 'N';
+    }
+
     // Removes forbidden fields from $data:
     $data = $this->getService('utils/misc')->dataBlacklist($data, [
       'id_iam_accessprofile',
@@ -106,6 +118,10 @@ class Accessprofile extends Service
   // Update access profiles in the database, based on parameters.
   public function upd(array $params, array|object $data): int
   {
+    if(!$this->getService('iam/session')->isLoggedUserAdmin()) {
+      $params['do_is_admin'] = 'N';
+    }
+
     // Removes forbidden fields from $data:
     $data = $this->getService('utils/misc')->dataBlacklist($data, [
       'id_iam_accessprofile',
@@ -130,6 +146,10 @@ class Accessprofile extends Service
   // Delete access profiles in the database, based on parameters.
   public function remove(array $params = []): int
   {
+    if(!$this->getService('iam/session')->isLoggedUserAdmin()) {
+      $params['do_is_admin'] = 'N';
+    }
+
     return $this->getDao(self::PROFILE_TABLE)
       ->bindParams($params)
       ->delete();
@@ -137,6 +157,9 @@ class Accessprofile extends Service
 
   public function listPermissions(array $prfFilters = []): array
   {
+    if(!$this->getService('iam/session')->isLoggedUserAdmin()) {
+      $prfFilters['do_is_admin'] = 'N';
+    }
     $prfId = $this->requireId($prfFilters);
 
     $prmBridgeTbName = self::PRMBRIDGE_TABLE;
@@ -160,6 +183,9 @@ class Accessprofile extends Service
 
   public function clearPermissions(array $prfFilters = []): bool
   {
+    if(!$this->getService('iam/session')->isLoggedUserAdmin()) {
+      $prfFilters['do_is_admin'] = 'N';
+    }
     $prfId = $this->requireId($prfFilters);
 
     return $this->getDao(self::PRMBRIDGE_TABLE)
@@ -177,6 +203,9 @@ class Accessprofile extends Service
   public function attachPermissions(array $prfFilters = [], array|string $prmTags = []): int
   {
     $toAttach = $this->findAttachablePermissionTags($prfFilters, $prmTags);
+    if(!$this->getService('iam/session')->isLoggedUserAdmin()) {
+      $prfFilters['do_is_admin'] = 'N';
+    }
     $prfIds = array_map(
       fn($prf) => $prf->id_iam_accessprofile,
       $this->list($prfFilters)
@@ -203,6 +232,9 @@ class Accessprofile extends Service
   public function detachPermissions(array $prfFilters = [], array|string $prmTags = []): int
   {
     $prmTags = $this->getService('iam/permission')->normalizeTagList($prmTags);
+    if(!$this->getService('iam/session')->isLoggedUserAdmin()) {
+      $prfFilters['do_is_admin'] = 'N';
+    }
     $prfIds = array_map(
       fn($prf) => $prf->id_iam_accessprofile,
       $this->list($prfFilters)

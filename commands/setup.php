@@ -124,25 +124,7 @@ class Setup extends Cli
 
     $title = !empty($data['title']) ? $data['title'] : $tag;
 
-    $existing = $this->getDao('IAM_PERMISSION')
-      ->filter('ds_tag')->equalsTo($tag)
-      ->first("SELECT * FROM `IAM_PERMISSION` WHERE ds_tag = ?ds_tag?");
-
-    if ($existing) {
-      // Keep the title in sync with the config:
-      if ($existing->ds_title !== $title) {
-        $this->getDao('IAM_PERMISSION')
-          ->filter('id_iam_permission')->equalsTo($existing->id_iam_permission)
-          ->update(['ds_title' => $title]);
-        $existing->ds_title = $title;
-      }
-      return $existing;
-    }
-
-    return $this->getDao('IAM_PERMISSION')->insert([
-      'ds_title' => $title,
-      'ds_tag'   => $tag,
-    ]);
+    return $this->getService('iam/permission')->upsert($title, $tag, $data['parents'] ?? null);
   }
 
   /**

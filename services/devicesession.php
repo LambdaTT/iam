@@ -2,27 +2,28 @@
 
 namespace Iam\Services;
 
+use SplitPHP\Database\Sqlobj;
 use SplitPHP\Service;
 
 class Devicesession extends Service
 {
   const TABLE = "IAM_DEVICE_SESSION";
 
-  public function list($params = [])
+  public function list(array $params = []): array|Sqlobj
   {
     return $this->getDao(self::TABLE)
       ->bindParams($params)
       ->find();
   }
 
-  public function get($params = [])
+  public function get(array $params = []): ?object
   {
     return $this->getDao(self::TABLE)
       ->bindParams($params)
       ->first();
   }
 
-  public function create($sessionId, $deviceId)
+  public function create(int $sessionId, int $deviceId): object
   {
     $data = [];
     // Set default values
@@ -32,7 +33,7 @@ class Devicesession extends Service
     return $this->getDao(self::TABLE)->insert($data);
   }
 
-  public function remove($params)
+  public function remove(array $params): int|Sqlobj
   {
     return $this->getDao(self::TABLE)
       ->bindParams($params)

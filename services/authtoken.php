@@ -30,8 +30,8 @@ use SplitPHP\Utils;
 
 class Authtoken extends Service
 {
-  private $purgePeriod;
-  private $purgeObsolete;
+  private int $purgePeriod;
+  private bool $purgeObsolete;
 
   public function __construct()
   {
@@ -42,7 +42,7 @@ class Authtoken extends Service
   }
 
   // Create a new authtoken with the specified expiration time:
-  public function create(string $userKey, ?int $expiration = null)
+  public function create(string $userKey, ?int $expiration = null): object
   {
     $tokenObj = (object) [
       "ds_hash" => Utils::dataEncrypt($userKey, APP_SECRET)
@@ -56,7 +56,7 @@ class Authtoken extends Service
   }
 
   // Mark a token, identified by its hash as "consumed". Consumed tokens cannot be used anymore.
-  public function consume($tokenHash)
+  public function consume(string $tokenHash): int
   {
     return $this->getDao('IAM_AUTHTOKEN')
       ->filter('ds_hash')->equalsTo($tokenHash)
@@ -67,7 +67,7 @@ class Authtoken extends Service
   }
 
   // Authenticate a token, identified by its hash. If the authentication succeed, returns true, else returns false.
-  public function authenticate($tokenHash)
+  public function authenticate(string $tokenHash): bool
   {
     $tkn = $this->get($tokenHash);
 
@@ -81,7 +81,7 @@ class Authtoken extends Service
     return true;
   }
 
-  public function getTokenUser($tokenHash)
+  public function getTokenUser(string $tokenHash): ?object
   {
     $usrKey = Utils::dataDecrypt($tokenHash, APP_SECRET);
 
@@ -89,14 +89,14 @@ class Authtoken extends Service
   }
 
   // Get a single token, identified by its hash, from the database. If no token were found, returns null.
-  private function get($tokenHash)
+  private function get(string $tokenHash): ?object
   {
     return $this->getDao('IAM_AUTHTOKEN')
       ->filter('ds_hash')->equalsTo($tokenHash)
       ->first();
   }
 
-  private function purgeObsolete()
+  private function purgeObsolete(): void
   {
     // Purge period in seconds:
     $period = $this->purgePeriod * 24 * 60 * 60;
