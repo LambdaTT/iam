@@ -26,6 +26,7 @@
 
 namespace Iam\Services;
 
+use InvalidArgumentException;
 use SplitPHP\Database\Sqlobj;
 use SplitPHP\Service;
 use SplitPHP\Exceptions\BadRequest;
@@ -176,6 +177,18 @@ class Permission extends Service
     return true;
   }
 
+  public function resolveParents(array $tags): array
+  {
+    if (!array_is_list($tags))
+      throw new InvalidArgumentException("Expected a list of permission tags");
+
+    if(empty($tags)) return [];
+
+    return $this->getDao(self::INTERDEPENDENCE_TABLE)
+      ->filter('tags')->in($tags)
+      ->find("iam/permissions/tree");
+  }
+
   private function findUserPermissionTags(array $prmTags, int $userId): array
   {
     $prmTbName = self::PERMISSION_TABLE;
@@ -222,11 +235,11 @@ class Permission extends Service
 
   public function normalizeTagList(array|string $tags): array
   {
-    return array_filter(
+    return array_values(array_filter(
       is_string($tags) ?
         [$this->normalizeSingleTag($tags)] :
         array_map(fn($t) => $this->normalizeSingleTag($t), $tags)
-    );
+    ));
   }
 
   public function normalizeSingleTag(string $tag): ?string

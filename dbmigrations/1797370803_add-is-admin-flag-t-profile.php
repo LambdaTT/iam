@@ -14,16 +14,16 @@ class AddIsAdminFlagTProfile extends Migration
 
     $this->Table('IAM_PERMISSION_INTERDEPENDENCE')
       ->id('id_iam_permission_interdependence')
-      ->fk('id_iam_permission_parent')
-      ->fk('id_iam_permission_child')
+      ->fk('id_iam_permission')
+      ->fk('ds_parent_tag')
 
-      ->Foreign('id_iam_permission_parent')
+      ->Foreign('id_iam_permission')
       ->references('id_iam_permission')
       ->atTable('IAM_PERMISSION')
       ->onUpdate(DbVocab::FKACTION_CASCADE)
       ->onDelete(DbVocab::FKACTION_CASCADE)
 
-      ->Foreign('id_iam_permission_child')
+      ->Foreign('ds_tag')
       ->references('id_iam_permission')
       ->atTable('IAM_PERMISSION')
       ->onUpdate(DbVocab::FKACTION_CASCADE)

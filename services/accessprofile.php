@@ -40,7 +40,7 @@ class Accessprofile extends Service
   {
     $prfTbName = self::PROFILE_TABLE;
 
-    if(!$this->getService('iam/session')->isLoggedUserAdmin()) {
+    if (!$this->getService('iam/session')->isLoggedUserAdmin()) {
       $params['do_is_admin'] = 'N';
     }
 
@@ -63,7 +63,7 @@ class Accessprofile extends Service
   {
     $prfTbName = self::PROFILE_TABLE;
 
-    if(!$this->getService('iam/session')->isLoggedUserAdmin()) {
+    if (!$this->getService('iam/session')->isLoggedUserAdmin()) {
       $params['do_is_admin'] = 'N';
     }
 
@@ -82,18 +82,10 @@ class Accessprofile extends Service
       );
   }
 
-  public function requireId(array $prfFilters = []): int
-  {
-    if (empty($prfId = $this->get($prfFilters)?->id_iam_accessprofile))
-      throw new NotFound("O perfil de acesso solicitado não foi encontrado.");
-
-    return $prfId;
-  }
-
   // Create a new access profile in the database, then returns its new register.
   public function create(array|object $data): object
   {
-    if(!$this->getService('iam/session')->isLoggedUserAdmin()) {
+    if (!$this->getService('iam/session')->isLoggedUserAdmin()) {
       $data['do_is_admin'] = 'N';
     }
 
@@ -118,7 +110,7 @@ class Accessprofile extends Service
   // Update access profiles in the database, based on parameters.
   public function upd(array $params, array|object $data): int
   {
-    if(!$this->getService('iam/session')->isLoggedUserAdmin()) {
+    if (!$this->getService('iam/session')->isLoggedUserAdmin()) {
       $params['do_is_admin'] = 'N';
     }
 
@@ -146,7 +138,7 @@ class Accessprofile extends Service
   // Delete access profiles in the database, based on parameters.
   public function remove(array $params = []): int
   {
-    if(!$this->getService('iam/session')->isLoggedUserAdmin()) {
+    if (!$this->getService('iam/session')->isLoggedUserAdmin()) {
       $params['do_is_admin'] = 'N';
     }
 
@@ -155,12 +147,9 @@ class Accessprofile extends Service
       ->delete();
   }
 
-  public function listPermissions(array $prfFilters = []): array
+  public function permissionsArrangement(array $prfFilter): array
   {
-    if(!$this->getService('iam/session')->isLoggedUserAdmin()) {
-      $prfFilters['do_is_admin'] = 'N';
-    }
-    $prfId = $this->requireId($prfFilters);
+    if (empty($prfId = $this->get($prfFilter)?->id_iam_accessprofile)) return [];
 
     $prmBridgeTbName = self::PRMBRIDGE_TABLE;
     $permissionTbName = self::PERMISSION_TABLE;
@@ -183,10 +172,7 @@ class Accessprofile extends Service
 
   public function clearPermissions(array $prfFilters = []): bool
   {
-    if(!$this->getService('iam/session')->isLoggedUserAdmin()) {
-      $prfFilters['do_is_admin'] = 'N';
-    }
-    $prfId = $this->requireId($prfFilters);
+    if (empty($prfId = $this->get($prfFilters)?->id_iam_accessprofile)) return false;
 
     return $this->getDao(self::PRMBRIDGE_TABLE)
       ->filter('id_iam_accessprofile')->equalsTo($prfId)
@@ -194,56 +180,53 @@ class Accessprofile extends Service
   }
 
   /**
-   * Idempotently attaches permissions to profiles. Returns the number of attachments made.
+   * Idempotently attaches permissions to profiles. Returns a list with the new attachments objects.
    * @param array $prfFilters 
    * @param array|string $prmTags 
-   * @return int 
+   * @return array|object 
    * @throws NotFound 
    */
-  public function attachPermissions(array $prfFilters = [], array|string $prmTags = []): int
+  public function attachPermissions(array $prfFilters = [], array|string $prmTags = []): array|object
   {
-    $toAttach = $this->findAttachablePermissionTags($prfFilters, $prmTags);
-    if(!$this->getService('iam/session')->isLoggedUserAdmin()) {
-      $prfFilters['do_is_admin'] = 'N';
-    }
-    $prfIds = array_map(
-      fn($prf) => $prf->id_iam_accessprofile,
-      $this->list($prfFilters)
-    );
-    if (empty($toAttach) || empty($prfIds)) return 0;
+    $this->setTagsUp($prmTags);
+    if(empty($prmTags)) return [];
 
-    $prmIds = array_map(
-      fn($prm) => $prm->id_iam_permission,
-      $this->getService('iam/permission')->list(['ds_tag' => '$in|' . implode('|', $toAttach)])
-    );
-    if (empty($prmIds)) throw new NotFound("As permissões solicitadas não foram encontradas.");
+    $affectedProfiles = $this->list($prfFilters);
 
-    foreach ($prfIds as $prfId) {
-      $this->getDao(self::PRMBRIDGE_TABLE)
-        ->insert(array_map(fn($prmId) => [
-          'id_iam_accessprofile' => $prfId,
-          'id_iam_permission' => $prmId
-        ], $prmIds));
+    $resultingSet = [];
+    foreach ($affectedProfiles as $profile) {
+      $prmIds = $this->resolvePermissionIds($profile, $prmTags);
+      if (empty($prmIds)) continue;
+
+      $sets = array_map(
+        fn($prm) => [
+          'id_iam_accessprofile' => $profile->id_iam_accessprofile,
+          'id_iam_permission' => $prm
+        ],
+        $prmIds
+      );
+      $resultingSet = array_merge($resultingSet, $sets);
     }
 
-    return count($toAttach) * count($prfIds);
+    if (empty($resultingSet)) return [];
+
+    return $this->getDao(self::PRMBRIDGE_TABLE)
+      ->insert($resultingSet);
   }
 
   public function detachPermissions(array $prfFilters = [], array|string $prmTags = []): int
   {
     $prmTags = $this->getService('iam/permission')->normalizeTagList($prmTags);
-    if(!$this->getService('iam/session')->isLoggedUserAdmin()) {
-      $prfFilters['do_is_admin'] = 'N';
-    }
-    $prfIds = array_map(
-      fn($prf) => $prf->id_iam_accessprofile,
-      $this->list($prfFilters)
+    
+    $prfIds = array_column(
+      $this->list($prfFilters),
+      'id_iam_accessprofile'
     );
     if (empty($prmTags) || empty($prfIds)) return 0;
 
-    $prmIds = array_map(
-      fn($prm) => $prm->id_iam_permission,
-      $this->getService('iam/permission')->list(['ds_tag' => '$in|' . implode('|', $prmTags)])
+    $prmIds = array_column(
+      $this->getService('iam/permission')->list(['ds_tag' => '$in|' . implode('|', $prmTags)]),
+      'id_iam_permission'
     );
 
     if (empty($prmIds)) throw new NotFound("As permissões solicitadas não foram encontradas.");
@@ -273,23 +256,44 @@ class Accessprofile extends Service
   /**
    * Filters attaching permission tags removing the ones which already are attached to the identified profiles.
    * Provides idempotency for the permission attachment to profiles.
-   * @param array $profileFilters 
+   * @param object $profile 
    * @param array|string $prmTags 
    * @return array 
    */
-  private function findAttachablePermissionTags(array $profileFilters = [], array|string $prmTags = []): array
+  private function findAttachablePermissionTags(object $profile, array|string $prmTags = []): array
   {
-    $prmTags = $this->getService('iam/permission')->normalizeTagList($prmTags);
-    $allPermissions = $this->listPermissions($profileFilters);
-    $notAtachedPermissions = array_filter($allPermissions, fn($p) => $p->attached == 'N');
-    $notAttachedPermissionTags = array_map(
+    $currentSetup = $this->permissionsArrangement(['id_iam_accessprofile' => $profile->id_iam_accessprofile]);
+
+    $attachedTags = array_map(
       fn($p) => $p->ds_tag,
-      $notAtachedPermissions
+      array_filter($currentSetup, fn($p) => $p->attached == 'Y')
     );
 
-    return array_filter(
-      $prmTags,
-      fn($t) => in_array($t, $notAttachedPermissionTags)
+    return array_values(array_diff($prmTags, $attachedTags));
+  }
+
+  private function setTagsUp(string|array &$prmTags): void
+  {
+    if (!is_array($prmTags)) $prmTags = [$prmTags];
+
+    $prmTags = $this->getService('iam/permission')->normalizeTagList($prmTags);
+
+    $parentTags = array_map(
+      fn($p) => $p->ds_tag,
+      $this->getService('iam/permission')->resolveParents($prmTags)
+    );
+
+    $prmTags = array_merge($prmTags, $parentTags);
+  }
+
+  private function resolvePermissionIds(object $profile, array $prmTags): array
+  {
+    $toAttach = $this->findAttachablePermissionTags($profile, $prmTags);
+    if (empty($toAttach)) return [];
+
+    return array_column(
+      $this->getService('iam/permission')->list(['ds_tag' => '$in|' . implode('|', $toAttach)]),
+      'id_iam_permission'
     );
   }
 }
