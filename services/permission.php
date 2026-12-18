@@ -186,7 +186,7 @@ class Permission extends Service
 
     return $this->getDao(self::INTERDEPENDENCE_TABLE)
       ->filter('tags')->in($tags)
-      ->find("iam/permissions/tree");
+      ->find("iam/permissions/tree/parents.bytags");
   }
 
   private function findUserPermissionTags(array $prmTags, int $userId): array
