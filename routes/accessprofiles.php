@@ -147,12 +147,9 @@ class Accessprofiles extends WebService
       $permissionTags = $r->getBody('permission_tags');
       
       $this->getService('iam/accessprofile')->clearPermissions($prfFilter);
-      $code = match (empty($this->getService('iam/accessprofile')->attachPermissions($prfFilter, $permissionTags))) {
-        true => 204,
-        false => 404
-      };
+      $this->getService('iam/accessprofile')->attachPermissions($prfFilter, $permissionTags);
 
-      return $this->response->withStatus($code);
+      return $this->response->withStatus(204);
     });
   }
 }

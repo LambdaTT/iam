@@ -43,7 +43,16 @@ class Permission extends Service
   {
     $raw = $this->getDao(self::PERMISSION_TABLE)
       ->bindParams($filters)
-      ->find(null, $debug);
+      ->find(
+        "SELECT 
+                p.*,
+                d.ds_parent_tag
+              FROM `IAM_PERMISSION` p
+              LEFT JOIN `IAM_PERMISSION_INTERDEPENDENCE` d 
+                ON p.id_iam_permission = d.id_iam_permission
+              ",
+        $debug
+      );
 
     if ($debug) return $raw;
 
@@ -51,37 +60,26 @@ class Permission extends Service
     foreach ($raw as $value) {
       $tag = $value->ds_tag;
       if (!array_key_exists($tag, $permissions)) {
-        $permissions[$tag] = $value;
+        $permissions[$tag] = clone $value;
         unset($permissions[$tag]->ds_parent_tag);
         $permissions[$tag]->parents = [];
       }
-
-      $permissions[$tag]->parents[] = $value->ds_parent_tag;
+      if (!is_null($value->ds_parent_tag))
+        $permissions[$tag]->parents[] = $value->ds_parent_tag;
     }
-
-    return $permissions;
+    return array_values($permissions);
   }
 
   public function get(array $filters = [], bool $debug = false): ?object
   {
-    $raw = $this->getDao(self::PERMISSION_TABLE)
+    $permission = $this->getDao(self::PERMISSION_TABLE)
       ->bindParams($filters)
       ->first(null, $debug);
 
-    if ($debug) return $raw;
+    if ($debug) return $permission;
+    if (empty($permission)) return null;
 
-    $permission = null;
-    foreach ($raw as $value) {
-      if ($permission != null) {
-        $permission = $value;
-        unset($permission->ds_parent_tag);
-        $permission->parents = [];
-      }
-
-      $permission->parents[] = $value->ds_parent_tag;
-    }
-
-    return $permission;
+    return $this->list(['id_iam_permission' => $permission->id_iam_permission])[0];
   }
 
   // Create a new custom(execution) permission.
@@ -111,9 +109,10 @@ class Permission extends Service
         ]);
     }
 
-    if (!is_null($parents))
-      $parents = $this->handleParents($permission->id_iam_permission, $parents);
-
+    if (!is_null($parents)) {
+      $this->validateTags($parents);
+      $parents = $this->handleParents($permission, $parents);
+    }
 
     $permission->parents = $parents;
     return $permission;
@@ -179,14 +178,42 @@ class Permission extends Service
 
   public function resolveParents(array $tags): array
   {
-    if (!array_is_list($tags))
+    if (!array_is_list($tags) || !empty(array_filter($tags, fn($v) => !is_string($v))))
       throw new InvalidArgumentException("Expected a list of permission tags");
 
-    if(empty($tags)) return [];
+    if (empty($tags)) return [];
 
     return $this->getDao(self::INTERDEPENDENCE_TABLE)
       ->filter('tags')->in($tags)
       ->find("iam/permissions/tree/parents.bytags");
+  }
+
+  public function resolveChildren(array $tags): array
+  {
+    if (!array_is_list($tags) || !empty(array_filter($tags, fn($v) => !is_string($v))))
+      throw new InvalidArgumentException("Expected a list of permission tags");
+
+    if (empty($tags)) return [];
+
+    return $this->getDao(self::INTERDEPENDENCE_TABLE)
+      ->filter('tags')->in($tags)
+      ->find('iam/permissions/tree/children.bytags');
+  }
+
+  public function validateTags(array &$tags): void
+  {
+    if (!array_is_list($tags) || !empty(array_filter($tags, fn($v) => !is_string($v))))
+      throw new InvalidArgumentException("Expected a list of permission tags");
+
+    $tags = $this->normalizeTagList($tags);
+
+    $validTags = array_column($this->getDao(self::PERMISSION_TABLE)
+      ->filter('ds_tag')->in($tags)
+      ->find(), 'ds_tag');
+    $invalidTags = array_diff($tags, $validTags);
+
+    if (!empty($invalidTags))
+      throw new InvalidArgumentException("Invalid permission tags: " . implode(', ', $invalidTags));
   }
 
   private function findUserPermissionTags(array $prmTags, int $userId): array
@@ -216,16 +243,27 @@ class Permission extends Service
     );
   }
 
-  private function handleParents(int $prmId, array $parents = []): array
+  private function handleParents(object $permission, array $parents = []): array
   {
-    // 1. Clear all permission's parents:
+    // 0. Extract identifiers:
+    $id = $permission->id_iam_permission;
+    $tag = $permission->ds_tag;
+
+    // 1. Find children among attempted parents:
+    $childrenTags = array_column($this->resolveChildren([$tag]), 'ds_tag');
+
+    // 2. Clear all permission's parents:
     $this->getDao(self::INTERDEPENDENCE_TABLE)
-      ->filter('id_iam_permission')->equalsTo($prmId)
+      ->filter('id_iam_permission')->equalsTo($id)
       ->delete();
 
-    // 2. Add new parents to the permission:
+    // 3. Remove self and children from the attempted parents:
+    $parents = array_values(array_unique(array_diff($parents, [$tag, ...$childrenTags])));
+    if (empty($parents)) return [];
+
+    // 4. Register the valid parents:
     return $this->getDao(self::INTERDEPENDENCE_TABLE)
-      ->insert(array_map(fn($p) => ['id_iam_permission' => $prmId, 'ds_parent_tag' => $p], $parents));
+      ->insert(array_map(fn($p) => ['id_iam_permission' => $id, 'ds_parent_tag' => $p], $parents));
   }
 
   private function genTagFromTitle(string $title): string

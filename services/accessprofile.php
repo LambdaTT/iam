@@ -25,6 +25,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 namespace Iam\Services;
 
+use InvalidArgumentException;
 use SplitPHP\Service;
 use SplitPHP\Exceptions\NotFound;
 
@@ -172,7 +173,8 @@ class Accessprofile extends Service
 
   public function clearPermissions(array $prfFilters = []): bool
   {
-    if (empty($prfId = $this->get($prfFilters)?->id_iam_accessprofile)) return false;
+    if (empty($prfId = $this->get($prfFilters)?->id_iam_accessprofile))
+      throw new NotFound("Perfil de acesso não encontrado.");
 
     return $this->getDao(self::PRMBRIDGE_TABLE)
       ->filter('id_iam_accessprofile')->equalsTo($prfId)
@@ -188,10 +190,11 @@ class Accessprofile extends Service
    */
   public function attachPermissions(array $prfFilters = [], array|string $prmTags = []): array|object
   {
-    $this->setTagsUp($prmTags);
+    $this->setTagsUp($prmTags, 'parents');
     if(empty($prmTags)) return [];
 
     $affectedProfiles = $this->list($prfFilters);
+    if(empty($affectedProfiles)) throw new NotFound("Nenhum perfil de acesso encontrado.");
 
     $resultingSet = [];
     foreach ($affectedProfiles as $profile) {
@@ -216,13 +219,14 @@ class Accessprofile extends Service
 
   public function detachPermissions(array $prfFilters = [], array|string $prmTags = []): int
   {
-    $prmTags = $this->getService('iam/permission')->normalizeTagList($prmTags);
-    
+    $this->setTagsUp($prmTags, 'children');
+    if (empty($prmTags)) return 0;
+
     $prfIds = array_column(
       $this->list($prfFilters),
       'id_iam_accessprofile'
     );
-    if (empty($prmTags) || empty($prfIds)) return 0;
+    if(empty($prfIds)) throw new NotFound("Nenhum perfil de acesso encontrado.");
 
     $prmIds = array_column(
       $this->getService('iam/permission')->list(['ds_tag' => '$in|' . implode('|', $prmTags)]),
@@ -272,15 +276,19 @@ class Accessprofile extends Service
     return array_values(array_diff($prmTags, $attachedTags));
   }
 
-  private function setTagsUp(string|array &$prmTags): void
+  private function setTagsUp(string|array &$prmTags, string $vector = 'parents'): void
   {
-    if (!is_array($prmTags)) $prmTags = [$prmTags];
+    if(!in_array($vector, ['parents', 'children']))
+      throw new InvalidArgumentException("Invalid vector specified");
 
     $prmTags = $this->getService('iam/permission')->normalizeTagList($prmTags);
+    $this->getService('iam/permission')->validateTags($prmTags);
+
+    $resolverName = "resolve" . ucfirst($vector);
 
     $parentTags = array_map(
       fn($p) => $p->ds_tag,
-      $this->getService('iam/permission')->resolveParents($prmTags)
+      $this->getService('iam/permission')->$resolverName($prmTags)
     );
 
     $prmTags = array_merge($prmTags, $parentTags);
