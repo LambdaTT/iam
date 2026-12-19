@@ -152,23 +152,22 @@ class Accessprofile extends Service
   {
     if (empty($prfId = $this->get($prfFilter)?->id_iam_accessprofile)) return [];
 
-    $prmBridgeTbName = self::PRMBRIDGE_TABLE;
-    $permissionTbName = self::PERMISSION_TABLE;
-    return $this->getDao($prmBridgeTbName)
+    $arrangement =  $this->getDao(self::PRMBRIDGE_TABLE)
       ->filter('prfId')->equalsTo($prfId)
-      ->find(
-        "SELECT 
-          prm.*,
-          (CASE
-            WHEN assoc.id_iam_accessprofile_permission IS NOT NULL THEN 'Y'
-            ELSE 'N'
-           END) AS attached
-        FROM `$prmBridgeTbName` assoc
-        RIGHT JOIN `$permissionTbName` prm
-        ON prm.id_iam_permission = assoc.id_iam_permission
-        AND assoc.id_iam_accessprofile = ?prfId?
-        ORDER BY ds_title ASC"
-      );
+      ->find("iam/permissions/arrangement");
+
+    $finalSet = [];
+    foreach ($arrangement as $prm) {
+      if (!array_key_exists($prm->ds_tag, $finalSet)) {
+        $p = clone $prm;
+        unset($p->ds_parent_tag);
+        $p->parents = [];
+        $finalSet[$prm->ds_tag] = $p;
+      }
+      if (!empty($prm->ds_parent_tag))
+        $finalSet[$prm->ds_tag]->parents[] = $prm->ds_parent_tag;
+    }
+    return array_values($finalSet);
   }
 
   public function clearPermissions(array $prfFilters = []): bool
@@ -191,10 +190,10 @@ class Accessprofile extends Service
   public function attachPermissions(array $prfFilters = [], array|string $prmTags = []): array|object
   {
     $this->setTagsUp($prmTags, 'parents');
-    if(empty($prmTags)) return [];
+    if (empty($prmTags)) return [];
 
     $affectedProfiles = $this->list($prfFilters);
-    if(empty($affectedProfiles)) throw new NotFound("Nenhum perfil de acesso encontrado.");
+    if (empty($affectedProfiles)) throw new NotFound("Nenhum perfil de acesso encontrado.");
 
     $resultingSet = [];
     foreach ($affectedProfiles as $profile) {
@@ -226,7 +225,7 @@ class Accessprofile extends Service
       $this->list($prfFilters),
       'id_iam_accessprofile'
     );
-    if(empty($prfIds)) throw new NotFound("Nenhum perfil de acesso encontrado.");
+    if (empty($prfIds)) throw new NotFound("Nenhum perfil de acesso encontrado.");
 
     $prmIds = array_column(
       $this->getService('iam/permission')->list(['ds_tag' => '$in|' . implode('|', $prmTags)]),
@@ -278,7 +277,7 @@ class Accessprofile extends Service
 
   private function setTagsUp(string|array &$prmTags, string $vector = 'parents'): void
   {
-    if(!in_array($vector, ['parents', 'children']))
+    if (!in_array($vector, ['parents', 'children']))
       throw new InvalidArgumentException("Invalid vector specified");
 
     $prmTags = $this->getService('iam/permission')->normalizeTagList($prmTags);
