@@ -1,8 +1,8 @@
 🔐 LambdaTT IAM - Release Notes
 ---
 
-📦 Version: 1.3.5
-📅 Release Date: 2026-11-24
+📦 Version: v1.4.0
+📅 Release Date: 2026-12-18
 📄 License: MIT
 👤 Authors:
   - Gabriel Valentoni Guelfi (https://github.com/gabriel-guelfi)
@@ -11,63 +11,42 @@
 
 💬 Commentaries:
 
-This release simplifies the entire permissions domain. The old module/entity + CRUD permission
-model (and the parallel "custom permissions") has been replaced by a single, flat, tag-based
-permission model. A permission is now just a unique tag with a human-readable title, access
-profiles are associated directly with permissions, and authorization is a single tag check.
-This removes the IAM dependency on the module-control domain and makes permissions far easier
-to declare, seed and reason about.
+This release adds administrative access profiles and permission inheritance to the tag-based
+permission model introduced in v1.3.5. Permissions can now depend on one or more parent
+permissions, and profile assignments account for the full dependency graph.
 
 ---
 
 ✨ New Features:
 
-    ▸ New flat permission entity: `IAM_PERMISSION` (unique `ds_tag` + `ds_title`).
+    ▸ Access profiles can be marked as administrative. A user assigned to an administrative
+      profile is treated as an admin; super-admin status remains supported.
 
-    ▸ `iam/permission->requireAny(string|array $tags)` — single tag-based authorization check,
-      with super-admin short-circuit.
+    ▸ Admin users bypass permission checks. `iam/permission->requireAll(string|array $tags)`
+      is available when an operation requires every listed permission.
 
-    ▸ `iam/permission->associate()` / `->disassociate()` — attach/detach a permission to an
-      access profile by tag.
+    ▸ Permissions can declare multiple parent tags. Permission reads include a `parents` list,
+      and parent/child resolution traverses the graph recursively.
 
-    ▸ `iam/accessprofile->listPermissions()`, `->attachToUser()`, `->detachFromUser()` and
-      `iam/user->listProfiles()`, `->listPermissions()`.
+    ▸ Attaching permissions to a profile also attaches their ancestors. Detaching a permission
+      also removes its dependent descendants, following the graph's all-parents-required
+      semantics.
 
-    ▸ New endpoint `GET /v1/logged/permissions` returning the logged user's effective permissions.
+    ▸ Permission parent configuration validates referenced tags, removes duplicate parents, and
+      silently excludes self-references and edges that would create a cycle.
 
-    ▸ Setup command re-written around a new, declarative JSON schema. A documented example ships
-      as `iam.settings.example.json`. See the README for the full schema.
 
 ---
 
 🔧 Changes:
 
-    ▸ `iam:accessprofiles:set:permission` now associates a known permission (by tag) to a profile,
-      with a `--remove` flag to detach. `iam:users:set:access-profile` attaches/detaches a profile.
+    ▸ Added `do_is_admin` to access profiles and the `IAM_PERMISSION_INTERDEPENDENCE` table
+      for storing parent relationships between permissions.
 
-    ▸ Access-profile permission seeding is now a declarative desired-state sync (attach missing,
-      detach extras).
+    ▸ Administrative profiles are excluded from profile and user operations available to
+      non-admin users.
 
-    ▸ README updated with the permission-domain overview and settings-file schema.
-
----
-
-⚠️ Breaking Changes:
-
-    ▸ Removed the module/entity + CRUD permission model and the custom-permission model, along with
-      their tables (`IAM_ACCESSPROFILE_MODULE`, `IAM_CUSTOM_PERMISSION`,
-      `IAM_ACCESSPROFILE_CUSTOM_PERMISSION`) and the previous `IAM_ACCESSPROFILE_PERMISSION` shape.
-      Run the new migrations to move to the flat schema.
-
-    ▸ `iam/permission->validatePermissions([...])` (entity ⇒ CRUD) was removed. Replace call sites
-      with `requireAny('<tag>')`. Consuming modules must migrate their authorization checks.
-
-    ▸ Removed service methods: `getModules`, `addModule`, `removeModule`, `updProfileModules`,
-      `applyEntityPermissions`, `permissionsByModule`, `createExecPermission`, `updPermission`,
-      `relateCustomPermission`, `customPermissionRemoveRelation`, `hasAccessToModules`,
-      `updUserProfiles`, `userProfiles`, `addProfileByTag`, `attachAccessProfile`.
-
-    ▸ Setup settings file: `customPermissions` ⇒ `permissions` (`{tag, title}`); a profile's
-      `permissions.regular` / `permissions.custom` ⇒ a single `permissions` array of tags (or `"*"`).
+    ▸ Apply the new IAM migration to add the administrative-profile flag and permission graph
+      table to existing databases.
 
 ---

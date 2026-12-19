@@ -36,11 +36,32 @@ The command is **idempotent** — it can be re-run safely. See
 
 #### Permission domain
 
-The permission model is **flat**: a permission is just a unique `tag` with a human-readable
-`title` (table `IAM_PERMISSION`). Access profiles are associated with permissions by tag
-(table `IAM_ACCESSPROFILE_PERMISSION`), users are associated with access profiles
-(table `IAM_ACCESSPROFILE_USER`), and authorization is checked with
-`iam/permission->requireAny('<tag>')`. There are no modules, entities or CRUD flags.
+Permissions are identified by a unique `tag` and have a human-readable `title` (table
+`IAM_PERMISSION`). A permission may also declare one or more `parents`: all listed parent
+permissions are required dependencies of that permission. For example, an export permission
+may depend on both a read permission and a reporting permission.
+
+Parent tags must identify existing permissions. In a setup file, declare parent permissions
+before the permissions that depend on them. Repeated parent tags are deduplicated, while
+self-references and parent links that would create a cycle are silently omitted. Permission
+records returned by the service expose their parents in a `parents` list.
+
+Access profiles are associated with permissions (table `IAM_ACCESSPROFILE_PERMISSION`), and
+users are associated with profiles (table `IAM_ACCESSPROFILE_USER`). Use
+`iam/permission->requireAny('<tag>')` when any one of the requested permissions is sufficient,
+or `iam/permission->requireAll([...])` when every requested permission is required. Users
+assigned to an administrative access profile (`do_is_admin = 'Y'`) are treated as admins and
+bypass permission checks; super-admins continue to have this behavior as well. The
+`iam:setup` JSON schema does not currently expose the administrative-profile flag.
+
+`attachPermissions()` and the setup command both expand requested permissions to include all
+their ancestors. `detachPermissions()` removes the requested permissions and their dependent
+descendants. Since all parents are required, a descendant is removed when any of its required
+parent permissions is detached.
+
+For setup, the profile `permissions` list remains declarative: the resulting associations match
+the requested tags plus their graph ancestors exactly. Parent tags do not need to be repeated
+in the profile's list.
 
 #### Settings file schema
 
@@ -48,7 +69,13 @@ The permission model is **flat**: a permission is just a unique `tag` with a hum
 {
   // 1. Permission catalog — upserted into IAM_PERMISSION, keyed by "tag".
   "permissions": [
-    { "tag": "orders.manage", "title": "Manage Orders" }
+    { "tag": "orders.read", "title": "Read Orders" },
+    { "tag": "reports.export", "title": "Export Reports" },
+    {
+      "tag": "orders.export",
+      "title": "Export Orders",
+      "parents": ["orders.read", "reports.export"]
+    }
   ],
 
   // 2. Teams — upserted into IAM_USERTEAM, keyed by "tag".
@@ -63,7 +90,7 @@ The permission model is **flat**: a permission is just a unique `tag` with a hum
       "name": "Manager",
       "description": "...",
       // Desired-state list of permission tags, or "*" for every known permission.
-      "permissions": ["orders.manage"]
+      "permissions": ["orders.export"]
     }
   ],
 
@@ -93,8 +120,9 @@ The permission model is **flat**: a permission is just a unique `tag` with a hum
 | `accessprofiles[]` | `tag`, then `name` | `permissions` is a **declarative desired-state**. |
 | `users[]` | `username`, then `email` | Profiles/teams linked by their `tag`. Existing users keep their data (only `multi_session` is re-synced). |
 
-> **Declarative permission sync:** when an access profile declares `permissions`, the setup
-> makes its associations match that list *exactly* — permissions not listed are **detached**,
-> including any attached out-of-band via the API/UI. Omit the `permissions` key to leave a
-> profile's existing associations untouched. `"*"` resolves to every permission present in
-> `IAM_PERMISSION` at that point in the run (which is why the catalog is processed first).
+> **Declarative permission sync:** when an access profile declares `permissions`, setup expands
+> the list with all graph ancestors, then makes its associations match that resolved set
+> *exactly* — other permissions are **detached**, including any attached out-of-band via the
+> API/UI. Omit the `permissions` key to leave existing associations untouched. `"*"` resolves
+> to every permission present in `IAM_PERMISSION` at that point in the run (which is why the
+> catalog is processed first).

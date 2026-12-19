@@ -32,7 +32,7 @@ class Setup extends Cli
 
       // ------------------------------------------------------------------ //
       // 1. Process Permissions (catalog)                                    //
-      // Each entry: { "tag": "orders.manage", "title": "Manage Orders" }    //
+      // Each entry may include parent tags for graph-based dependencies.   //
       // ------------------------------------------------------------------ //
       if (!empty($settings['permissions'])) {
         Utils::printLn("\033[36m>> 🔐 Processing Permissions...\033[0m");
@@ -229,7 +229,8 @@ class Setup extends Cli
 
   /**
    * Resolve a profile's "permissions" spec (array of tags, or "*") into a list
-   * of IAM_PERMISSION ids. Unknown tags are reported and skipped.
+   * of IAM_PERMISSION ids, including every ancestor of explicitly listed tags.
+   * Unknown tags are reported and skipped.
    */
   private function resolvePermissionIds($spec): array
   {
@@ -245,12 +246,13 @@ class Setup extends Cli
     if (!is_array($spec)) return [];
 
     $ids = [];
+    $permissionTags = [];
     foreach ($spec as $permTag) {
       if (empty($permTag)) continue;
 
       $prm = $this->getDao('IAM_PERMISSION')
         ->filter('ds_tag')->equalsTo($permTag)
-        ->first("SELECT id_iam_permission FROM `IAM_PERMISSION` WHERE ds_tag = ?ds_tag?");
+        ->first("SELECT id_iam_permission, ds_tag FROM `IAM_PERMISSION` WHERE ds_tag = ?ds_tag?");
 
       if (!$prm) {
         Utils::printLn("     \033[93m⚠ Permission '\033[34m{$permTag}\033[93m' not found. Skipping.\033[0m");
@@ -258,9 +260,15 @@ class Setup extends Cli
       }
 
       $ids[] = $prm->id_iam_permission;
+      $permissionTags[] = $prm->ds_tag;
     }
 
-    return $ids;
+    $parentIds = array_column(
+      $this->getService('iam/permission')->resolveParents($permissionTags),
+      'id_iam_permission'
+    );
+
+    return array_values(array_unique([...$ids, ...$parentIds]));
   }
 
   /**
