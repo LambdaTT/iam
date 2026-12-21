@@ -81,7 +81,7 @@ class Session extends Service
       "do_active" => 'Y'
     ];
 
-    $user = $this->getService('iam/user')->get($credentials);
+    $user = $this->getService('iam/user')->simpleGet($credentials);
 
     // Check if the credentials refers to a valid user and if the password matches.
     if (empty($user) || !password_verify($params['ds_password'], $user->ds_password))
@@ -106,7 +106,7 @@ class Session extends Service
       throw new Unauthorized("Invalid credentials");
 
     // Get user data. If no user were found, throws exception.
-    $usr = $this->getService('iam/user')->get(['id_sso_userid' => $credentials['userID']]);
+    $usr = $this->getService('iam/user')->simpleGet(['id_sso_userid' => $credentials['userID']]);
     if (empty($usr)) throw new Unauthorized("Invalid user");
 
     // Performs login, creating a session for the user identified.
@@ -119,7 +119,7 @@ class Session extends Service
 
   public function loginByAuthToken(string $token): object
   {
-    $user = $this->getService('iam/user')->get(['ds_key' => Utils::dataDecrypt($token, APP_SECRET)]);
+    $user = $this->getService('iam/user')->simpleGet(['ds_key' => Utils::dataDecrypt($token, APP_SECRET)]);
     if (empty($user)) throw new FailedValidation("Não foi possível efetuar o login.");
 
     $session = $this->create($user);
@@ -281,7 +281,7 @@ class Session extends Service
     $session = $this->get();
 
     // Get logged user data:
-    $user = $this->getService('iam/user')->get(['id_iam_user' => $session->id_iam_user]);
+    $user = $this->getService('iam/user')->simpleGet(['id_iam_user' => $session->id_iam_user]);
     if ($user->nr_session_timeout == null) return false;
 
     $sessionTimeout = $user->nr_session_timeout;

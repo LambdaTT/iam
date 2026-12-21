@@ -103,6 +103,13 @@ class User extends Service
       );
   }
 
+  public function simpleGet(array $params) :?object
+  {
+    return $this->getDao(self::USER_TABLE)
+      ->bindParams($params)
+      ->first();
+  }
+
   // Get a single user data, based on parameters. If no user is found, returns null.
   public function get(array $params = []): ?object
   {
