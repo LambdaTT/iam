@@ -91,8 +91,9 @@ class User extends Service
             WHEN EXISTS (
                 SELECT 1
                 FROM IAM_ACCESSPROFILE_USER apu
+                JOIN IAM_ACCESSPROFILE prf ON (prf.id_iam_accessprofile = apu.id_iam_accessprofile)
                 WHERE apu.id_iam_user = usr.id_iam_user
-                  AND apu.do_is_admin = 'Y'
+                  AND prf.do_is_admin = 'Y'
             ) THEN 'Y'
             ELSE 'N'
           END) AS isAdmin
@@ -123,8 +124,9 @@ class User extends Service
               WHEN EXISTS (
                   SELECT 1
                   FROM IAM_ACCESSPROFILE_USER apu
+                  JOIN IAM_ACCESSPROFILE prf ON (prf.id_iam_accessprofile = apu.id_iam_accessprofile)
                   WHERE apu.id_iam_user = usr.id_iam_user
-                    AND apu.do_is_admin = 'Y'
+                    AND prf.do_is_admin = 'Y'
               ) THEN 'Y'
               ELSE 'N'
             END) AS isAdmin 
