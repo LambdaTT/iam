@@ -1,7 +1,7 @@
 🔐 LambdaTT IAM - Release Notes
 ---
 
-📦 Version: v1.4.2
+📦 Version: v1.4.3
 📅 Release Date: 2026-12-21
 📄 License: MIT
 👤 Authors:
