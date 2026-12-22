@@ -45,7 +45,7 @@ class User extends Service
   private const PRMBRIDGE_TABLE = 'IAM_ACCESSPROFILE_PERMISSION';
 
   private int $pswdLvl = 0; // Password level, default is 0 (no requirements)
-  private bool $isSuperAdmin = false;
+  private static ?object $loggedUser = null;
 
   public function __construct()
   {
@@ -53,7 +53,6 @@ class User extends Service
       define('RESETPASS_URL', getenv('RESETPASS_URL'));
 
     $this->pswdLvl = getenv('IAM_PASSWORD_LVL') ?? 0;
-    $this->isSuperAdmin = $this->getService('iam/session')->getLoggedUser()?->do_is_superadmin === 'Y';
   }
 
   public function setPswdLvl(int $pswdLvl): void
@@ -66,7 +65,7 @@ class User extends Service
   // Get a list of registered users, based on parameters.
   public function list(array $params = [], bool $listHidden = false): array
   {
-    if (!$this->isSuperAdmin) $params['do_is_superadmin'] = 'N';
+    if (!$this->isSuperAdmin()) $params['do_is_superadmin'] = 'N';
     if (!$this->getService('iam/session')->isLoggedUserAdmin()) $params['isAdmin'] = 'N';
     if (!$listHidden) $params['do_hidden'] = 'N';
 
@@ -103,7 +102,7 @@ class User extends Service
       );
   }
 
-  public function simpleGet(array $params) :?object
+  public function simpleGet(array $params): ?object
   {
     return $this->getDao(self::USER_TABLE)
       ->bindParams($params)
@@ -111,10 +110,10 @@ class User extends Service
   }
 
   // Get a single user data, based on parameters. If no user is found, returns null.
-  public function get(array $params = []): ?object
+  public function get(array $params = [], bool $checkForAdmin = true): ?object
   {
-    if (!$this->isSuperAdmin) $params['do_is_superadmin'] = 'N';
-    if (!$this->getService('iam/session')->isLoggedUserAdmin()) $params['isAdmin'] = 'N';
+    if ($checkForAdmin && !$this->isSuperAdmin()) $params['do_is_superadmin'] = 'N';
+    if ($checkForAdmin && !$this->getService('iam/session')->isLoggedUserAdmin()) $params['isAdmin'] = 'N';
 
     return $this->getDao(self::USER_TABLE)
       ->bindParams($params)
@@ -156,7 +155,7 @@ class User extends Service
   // Creates a new user register.
   public function create(array|object &$data): object
   {
-    if (!$this->isSuperAdmin) $data['do_is_superadmin'] = 'N';
+    if (!$this->isSuperAdmin()) $data['do_is_superadmin'] = 'N';
 
     // Validates new user email and password:
     $this->validateEmail($data);
@@ -216,7 +215,7 @@ class User extends Service
       'dt_updated'
     ]);
 
-    if (!$this->isSuperAdmin) $params['do_is_superadmin'] = 'N';
+    if (!$this->isSuperAdmin()) $params['do_is_superadmin'] = 'N';
     if (!$this->getService('iam/session')->isLoggedUserAdmin()) $params['isAdmin'] = 'N';
 
     // Retrieves user's data.
@@ -272,7 +271,7 @@ class User extends Service
   // Removes an user, identified by parameters, from the database.
   public function remove(array $params): int
   {
-    if (!$this->isSuperAdmin) $params['do_is_superadmin'] = 'N';
+    if (!$this->isSuperAdmin()) $params['do_is_superadmin'] = 'N';
     if (!$this->getService('iam/session')->isLoggedUserAdmin()) $params['isAdmin'] = 'N';
 
     // Retrieves user's data.
@@ -322,6 +321,14 @@ class User extends Service
       $this->listProfiles($usrFilters),
       fn($p) => $p->attached === 'Y'
     );
+  }
+
+  public function isSuperAdmin(): bool
+  {
+    if(empty(self::$loggedUser)) {
+      self::$loggedUser = $this->getService('iam/session')->getLoggedUser();
+    }
+    return self::$loggedUser?->do_is_superadmin === 'Y';
   }
 
   public function isUserAdmin(?object $user = null): bool

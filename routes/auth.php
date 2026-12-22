@@ -53,7 +53,7 @@ class Auth extends WebService
       $user = $this->getService('iam/session')->getLoggedUser();
 
       $data = [
-        'isSuperAdmin' => $user->do_is_superadmin,
+        'isAdmin' => $this->getService('iam/user')->isUserAdmin($user),
         'permissions' => $this->getService('iam/user')->listPermissions([
           'id_iam_user' => $user->id_iam_user
         ]),

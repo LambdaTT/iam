@@ -29,5 +29,9 @@ class AddIsAdminFlagTProfile extends Migration
       ->onUpdate(DbVocab::FKACTION_CASCADE)
       ->onDelete(DbVocab::FKACTION_CASCADE)
     ;
+
+    $this->Table('IAM_PERMISSION')
+      ->string('do_onlyadmins', 1)->setDefaultValue('N')
+    ;
   }
 }

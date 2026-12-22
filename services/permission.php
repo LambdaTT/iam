@@ -83,7 +83,7 @@ class Permission extends Service
   }
 
   // Create a new custom(execution) permission.
-  public function upsert(string $title, ?string $tag = null, ?array $parents = null): object
+  public function upsert(string $title, ?string $tag = null, ?array $parents = null, bool $onlyAdmins = false): object
   {
     $title = trim($title);
     if ($title == '') throw new BadRequest('Não é possível criar permissões sem título.');
@@ -106,6 +106,7 @@ class Permission extends Service
           'id_iam_user_created' => $this->getService('iam/session')->getLoggedUser()?->id_iam_user,
           'ds_title' => $title,
           'ds_tag' => $tag,
+          'do_onlyadmins' => $onlyAdmins ? 'Y' : 'N'
         ]);
     }
 

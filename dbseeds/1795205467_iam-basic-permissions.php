@@ -17,21 +17,25 @@ class IamBasicPermissions extends Seed
     $this->SeedTable('IAM_PERMISSION', batchSize: 1)
       ->onField('ds_title')->setFixedValue('Ler Informações de Usuários')
       ->onField('ds_tag')->setFixedValue('iam.users.read')
+      ->onField('do_onlyadmins')->setFixedValue('N')
     ;
 
     $this->SeedTable('IAM_PERMISSION', batchSize: 1)
       ->onField('ds_title')->setFixedValue('Gerenciar Informações de Usuários')
       ->onField('ds_tag')->setFixedValue('iam.users.manage')
+      ->onField('do_onlyadmins')->setFixedValue('Y')
     ;
 
     $this->SeedTable('IAM_PERMISSION', batchSize: 1)
       ->onField('ds_title')->setFixedValue('Ler Informações de Perfis de Acesso')
       ->onField('ds_tag')->setFixedValue('iam.accessprofiles.read')
+      ->onField('do_onlyadmins')->setFixedValue('N')
     ;
 
     $this->SeedTable('IAM_PERMISSION', batchSize: 1)
       ->onField('ds_title')->setFixedValue('Gerenciar Informações de Perfis de Acesso')
       ->onField('ds_tag')->setFixedValue('iam.accessprofiles.manage')
+      ->onField('do_onlyadmins')->setFixedValue('Y')
     ;
   }
 }

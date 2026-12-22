@@ -124,7 +124,9 @@ class Setup extends Cli
 
     $title = !empty($data['title']) ? $data['title'] : $tag;
 
-    return $this->getService('iam/permission')->upsert($title, $tag, $data['parents'] ?? null);
+    $onlyAdmins = $data['onlyAdmins'] ?? false;
+
+    return $this->getService('iam/permission')->upsert($title, $tag, $data['parents'] ?? null, $onlyAdmins);
   }
 
   /**

@@ -47,8 +47,11 @@ class Session extends Service
     $session = $this->get();
     if (empty($session)) return false;
 
-    // Get logged user data. If user is invalid or inactive, shut down session
-    $user = $this->getService('iam/user')->get(['id_iam_user' => $session->id_iam_user]);
+    // Get logged user data. If user is invalid or inactive, shut down session.
+    // simpleGet (raw row) instead of get(): authenticate() runs on every request and only needs
+    // do_active here; get() is the heavy, access-control-filtered read whose internal admin check
+    // loops back through getLoggedUser() (mutual recursion).
+    $user = $this->getService('iam/user')->simpleGet(['id_iam_user' => $session->id_iam_user]);
     if (empty($user) || $user->do_active != 'Y') {
       $this->logout();
       return false;
@@ -154,7 +157,7 @@ class Session extends Service
     if (empty($session)) return null;
 
     // Get user based on session's data.
-    $user = $this->getService('iam/user')->get(['id_iam_user' => $session->id_iam_user]);
+    $user = $this->getService('iam/user')->get(['id_iam_user' => $session->id_iam_user], false);
     if (empty($user) || $user->do_active != 'Y') {
       $this->logout();
       return null;

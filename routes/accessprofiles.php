@@ -130,7 +130,7 @@ class Accessprofiles extends WebService
         'ds_key' => $profileKey
       ];
 
-      $data = $this->getService('iam/accessprofile')->listPermissions($params);
+      $data = $this->getService('iam/accessprofile')->permissionsArrangement($params);
 
       return $this->response->withData($data);
     });

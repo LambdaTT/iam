@@ -152,8 +152,14 @@ class Accessprofile extends Service
   {
     if (empty($prfId = $this->get($prfFilter)?->id_iam_accessprofile)) return [];
 
+    if($this->getService('iam/session')->isLoggedUserAdmin()) {
+      $onlyAdmins = ['Y', 'N'];
+    } else {
+      $onlyAdmins = ['N'];
+    }
     $arrangement =  $this->getDao(self::PRMBRIDGE_TABLE)
       ->filter('prfId')->equalsTo($prfId)
+      ->and('onlyAdmins')->in($onlyAdmins)
       ->find("iam/permissions/arrangement");
 
     $finalSet = [];
