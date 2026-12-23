@@ -41,13 +41,10 @@ class Setup extends Cli
           if ($prm) {
             Utils::printLn("   \033[92m✔ Permission '\033[34m{$prm->ds_tag}\033[92m' ready.\033[0m");
           }
+          Dao::flush();
         }
         Utils::printLn();
       }
-
-      // Flush so profile permission resolution below (by tag / '*') sees the
-      // freshly-upserted IAM_PERMISSION rows:
-      Dao::flush();
 
       // ------------------------------------------------------------------ //
       // 2. Process Teams                                                     //
