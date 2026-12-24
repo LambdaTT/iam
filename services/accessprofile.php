@@ -26,6 +26,7 @@
 namespace Iam\Services;
 
 use InvalidArgumentException;
+use SplitPHP\Database\Dao;
 use SplitPHP\Service;
 use SplitPHP\Exceptions\NotFound;
 
@@ -202,6 +203,7 @@ class Accessprofile extends Service
     if (empty($affectedProfiles)) throw new NotFound("Nenhum perfil de acesso encontrado.");
 
     $resultingSet = [];
+    Dao::flush(); // <== Já passou por todas as verificações e data-gatherings com throw. Necessário para que permissões remanescentes não sejam removidas em findAttachablePermissionTags()
     foreach ($affectedProfiles as $profile) {
       $prmIds = $this->resolvePermissionIds($profile, $prmTags);
       if (empty($prmIds)) continue;
@@ -286,7 +288,6 @@ class Accessprofile extends Service
     if (!in_array($vector, ['parents', 'children']))
       throw new InvalidArgumentException("Invalid vector specified");
 
-    $prmTags = $this->getService('iam/permission')->normalizeTagList($prmTags);
     $this->getService('iam/permission')->validateTags($prmTags);
 
     $resolverName = "resolve" . ucfirst($vector);
